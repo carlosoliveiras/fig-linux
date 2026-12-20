@@ -103,6 +103,10 @@
     <Flex der="column" width="-webkit-fill-available">
       <Label>Main settings</Label>
       <CheckBox bind:checked={$settings.app.saveLastOpenedTabs} text="Save the last opened tabs" />
+      <CheckBox
+        bind:checked={$settings.app.lazyRestoreTabs}
+        text="Load restored tabs only when opened"
+      />
       <CheckBox bind:checked={$settings.app.enableColorSpaceSrgb} text="Enable color space sRGB" />
       <CheckBox bind:checked={$settings.app.visibleNewProjectBtn} text="Show new project button" />
       <CheckBox bind:checked={$settings.app.useZenity} text="Use Zenity for Dialogs" />

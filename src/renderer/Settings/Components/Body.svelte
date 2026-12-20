@@ -5,6 +5,7 @@
   import { General } from "./Views/General";
   import { Themes, ThemesHeaderComponent } from "./Views/Themes";
   import { ThemeCreator, ThemeCreatorHeaderComponent } from "./Views/ThemeCreator";
+  import { Integrations } from "./Views/Integrations";
   import { modalBounds } from "../store";
 
   const dispatch = createEventDispatcher();
@@ -38,6 +39,15 @@
       item: TabViewHeaderItem,
       bodyComponent: ThemeCreator,
       headerComponent: ThemeCreatorHeaderComponent,
+    },
+    {
+      id: "integrations",
+      text: "Integrations",
+      itemArgs: {
+        padding: "14px 10px",
+      },
+      item: TabViewHeaderItem,
+      bodyComponent: Integrations,
     },
   ];
 

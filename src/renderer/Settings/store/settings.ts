@@ -7,11 +7,20 @@ function createSettings() {
     set: (settings: Types.SettingsInterface) =>
       set({
         ...settings,
+        mcp: {
+          serverEnabled: true,
+          serverPort: 3845,
+          enableWriteTools: false,
+          enableAiTools: false,
+          requireAuth: false,
+          ...settings.mcp,
+        },
         app: {
           ...settings.app,
           themeDropdownOpen: settings.app.themeDropdownOpen ?? true,
           creatorsThemesDropdownOpen: settings.app.creatorsThemesDropdownOpen ?? false,
           useOldPreviewer: settings.app.useOldPreviewer ?? false,
+          lazyRestoreTabs: settings.app.lazyRestoreTabs ?? true,
           dontShowTutorialCreator: settings.app.dontShowTutorialCreator ?? false,
         },
       }),

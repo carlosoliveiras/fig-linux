@@ -34,12 +34,40 @@ export default class Tab {
     this.registerEvents();
   }
 
-  public loadUrl(url: string) {
+  // Set while a restored tab waits for its first visit; see activate().
+  private pendingUrl: string | undefined;
+
+  /** `defer`: remember the URL and load it on the first visit instead of now. */
+  public loadUrl(url: string, defer = false) {
     this.url = url;
+
+    if (defer) {
+      this.pendingUrl = url;
+      return;
+    }
+
+    this.pendingUrl = undefined;
+    this.view.webContents.loadURL(url);
+  }
+  public get isPending(): boolean {
+    return this.pendingUrl !== undefined;
+  }
+  /**
+   * Starts loading a deferred tab. A restored tab used to load a whole Figma
+   * editor at launch, whether or not the user went back to it.
+   */
+  public activate() {
+    if (this.pendingUrl === undefined) {
+      return;
+    }
+
+    const url = this.pendingUrl;
+
+    this.pendingUrl = undefined;
     this.view.webContents.loadURL(url);
   }
   public getUrl() {
-    return this.view.webContents.getURL();
+    return this.pendingUrl ?? this.view.webContents.getURL();
   }
   public setAutosize(flag: boolean) {
     this.view.setAutoResize({
@@ -79,11 +107,11 @@ export default class Tab {
     app.emit("reloadCurrentTheme");
   }
 
-  private onDomReady(event: any) {
+  private onDomReady() {
     this.reloadCurrentTheme();
   }
   private onMainWindowWillNavigate(event: any, newUrl: string) {
-    const currentUrl = event.sender.getURL();
+    const currentUrl = this.view.webContents.getURL();
 
     if (isAppAuthRedeem(newUrl)) {
       return;
@@ -151,6 +179,5 @@ export default class Tab {
     this.view.webContents.on("will-navigate", this.onMainWindowWillNavigate.bind(this));
     this.view.webContents.on("dom-ready", this.onDomReady.bind(this));
     this.view.webContents.on("did-create-window", this.onNewWindow.bind(this));
-
   }
 }

@@ -3,7 +3,6 @@ import { app, BrowserView, BrowserWindow, IpcMainEvent, Rectangle, Menu } from "
 import { storage } from "Main/Storage";
 import SettingsView from "./SettingsView";
 import TabManager from "./TabManager";
-import { logger } from "../Logger";
 
 import {
   HOMEPAGE,
@@ -134,6 +133,15 @@ export default class Window {
     }
 
     setTimeout(() => {
+      if (storage.settings.app.lazyRestoreTabs !== false) {
+        // Every tab gets its header, only the one in front loads.
+        for (const tab of tabs) {
+          this.addTab(tab.url, tab.title, true);
+        }
+        this.setTabFocusByPath(this.state.lastActiveTabPath);
+        return;
+      }
+
       tabs.forEach((tab, i) => {
         setTimeout(() => {
           this.addTab(tab.url, tab.title);
@@ -286,11 +294,11 @@ export default class Window {
     };
   }
 
-  public addTab(url: string, title?: string) {
+  public addTab(url: string, title?: string, defer = false) {
     const parsedUrl = parseURL(url);
     parsedUrl.searchParams.set("fuid", this._userId);
 
-    const tab = this.tabManager.addTab(parsedUrl.toString(), title);
+    const tab = this.tabManager.addTab(parsedUrl.toString(), title, defer);
 
     this.window.webContents.send("didTabAdd", {
       id: tab.id,
@@ -374,7 +382,7 @@ export default class Window {
 
     this.window.webContents.send("setLoading", tabId, args.loading);
   }
-  public windowMinimize(event: IpcMainEvent) {
+  public windowMinimize(_event: IpcMainEvent) {
     this.window.minimize();
   }
   public windowMaimize(event: IpcMainEvent) {
@@ -470,6 +478,16 @@ export default class Window {
       this.window.webContents.send("newFileBtnVisible", true);
     }
   }
+  /** The file tab the user focused last, for the MCP server. */
+  public getActiveTab(): Tab | null {
+    const id = this.tabManager.lastFocusedTab;
+    return (id && this.tabManager.getAll().get(id)) || null;
+  }
+  public openTabInFront(url: string): Tab {
+    const tab = this.addTab(url);
+    this.setTabFocus(tab.id);
+    return tab;
+  }
   public getLatestFocusedTabId() {
     return this.tabManager.lastFocusedTab;
   }
@@ -542,6 +560,10 @@ export default class Window {
   public setTabFocus(tabId: number) {
     const bounds = this.calcBoundsForTabView();
     const tab = this.tabManager.getById(tabId);
+
+    if (tab instanceof Tab) {
+      tab.activate();
+    }
 
     this.showView(tab.view);
 
@@ -632,6 +654,7 @@ export default class Window {
     const windowId = this.window.id;
 
     this.listeners.on(app, "loadCurrentTheme", this.loadCurrentTheme.bind(this));
+    this.window.on("close", () => app.emit("windowWillClose", windowId));
     this.window.on("closed", () => this.onClosed(windowId));
 
     this.window.on("show", this.showHandler.bind(this));

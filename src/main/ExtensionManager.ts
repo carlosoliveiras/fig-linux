@@ -605,7 +605,7 @@ export default class ExtensionManager {
 
     return id;
   }
-  private async getLocalManifestFileExtensionIdsToCachedMetadataMap(event: IpcMainInvokeEvent) {
+  private async getLocalManifestFileExtensionIdsToCachedMetadataMap(_event: IpcMainInvokeEvent) {
     const cache: WebApi.ExtensionsCachedMetadataMap = {};
 
     this.extensionMap.forEach((value, key) => {
@@ -623,7 +623,7 @@ export default class ExtensionManager {
   private async getLocalFileExtensionSource(event: IpcMainInvokeEvent, data: WebApi.ExtensionId) {
     return this.getSource(this.getPath(data.id));
   }
-  private async getAllLocalFileExtensionIds(event: IpcMainInvokeEvent) {
+  private async getAllLocalFileExtensionIds(_event: IpcMainInvokeEvent) {
     return Array.from(this.extensionMap.keys());
   }
 
