@@ -140,6 +140,12 @@ export default class WindowManager {
     this.windows.get(this.lastFocusedwindowId)?.focus();
   }
   public saveState() {
+    // By then every window has closed and been dropped from the map; writing
+    // now would replace the saved tabs with an empty list.
+    if (this.windows.size === 0) {
+      return;
+    }
+
     storage.settings.app.windowsState = {};
 
     for (const [_, window] of this.windows) {
@@ -147,6 +153,10 @@ export default class WindowManager {
 
       storage.settings.app.windowsState[windowId] = state;
     }
+
+    // Written now: this can run while the app is already quitting.
+    storage.save();
+    storage.flush();
   }
 
   private closeCurrentWindowFromMenu(windowId: number) {
@@ -447,6 +457,10 @@ export default class WindowManager {
 
     app.on("focusLastWindow", this.focusLastWindow.bind(this));
     app.on("requestBoundsForTabView", this.sendWindowBoundsToTabs.bind(this));
+    // The state must be read while the windows still exist: on "before-quit"
+    // for a quit with several windows, and when the last window starts closing.
+    app.on("before-quit", () => this.saveState());
+    app.on("windowWillClose", () => this.windows.size === 1 && this.saveState());
     app.on("windowFocus", this.windowFocus.bind(this));
     app.on("windowClosed", this.windowClosed.bind(this));
     app.on("handlePluginManageAction", this.handlePluginManageAction.bind(this));

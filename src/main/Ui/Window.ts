@@ -654,6 +654,7 @@ export default class Window {
     const windowId = this.window.id;
 
     this.listeners.on(app, "loadCurrentTheme", this.loadCurrentTheme.bind(this));
+    this.window.on("close", () => app.emit("windowWillClose", windowId));
     this.window.on("closed", () => this.onClosed(windowId));
 
     this.window.on("show", this.showHandler.bind(this));
