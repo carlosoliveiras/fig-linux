@@ -1,23 +1,13 @@
-import * as fs from "fs";
-import * as path from "path";
-import {
-  app,
-  shell,
-  clipboard,
-  ipcMain,
-  IpcMainEvent,
-  WebContents,
-  IpcMainInvokeEvent,
-} from "electron";
+import { app, clipboard, ipcMain, IpcMainEvent, WebContents } from "electron";
 
 import Window from "./Window";
 import Tab from "./Tab";
 import MenuManager from "./MenuManager";
+import { registerExportIpc } from "./ExportIpc";
+import { registerStatelessIpc } from "./StatelessIpc";
 import { storage } from "Main/Storage";
-import { dialogs } from "Main/Dialogs";
 import { CHROME_GPU, DEFAULT_WIN_OPTIONS, HOMEPAGE, NEW_FILE_TAB_TITLE, RECENT_FILES } from "Const";
-import { normalizeUrl, isAppAuthGrandLink, isAppAuthRedeem, parseURL } from "Utils/Common";
-import { mkPath } from "Utils/Main";
+import { normalizeUrl, isAppAuthRedeem, parseURL } from "Utils/Common";
 
 export default class WindowManager {
   private menuManager: MenuManager;
@@ -45,6 +35,10 @@ export default class WindowManager {
 
   public getLastFocusedWindow(): Window | undefined {
     return this.windows.get(this.lastFocusedwindowId);
+  }
+  /** `windowId` from the menu, or the window that has focus when it is empty. */
+  private target(windowId?: number): Window | undefined {
+    return this.windows.get(windowId || this.lastFocusedwindowId);
   }
   /** The open tab whose URL shows `fileKey`, in any window. */
   public findFileTab(
@@ -186,9 +180,7 @@ export default class WindowManager {
   }
 
   private newFile(_: WebContents) {
-    const window = this.windows.get(this.lastFocusedwindowId);
-
-    window.newProject();
+    this.target().newProject();
   }
   private reloadTabFromMenu(tabId: number) {
     const window = this.windows.get(this.lastFocusedwindowId);
@@ -196,12 +188,12 @@ export default class WindowManager {
     window.reloadTab(tabId);
   }
   private closeTabFromMenu(windowId: number, tabId: number) {
-    const window = this.windows.get(windowId || this.lastFocusedwindowId);
+    const window = this.target(windowId);
 
     this.handleCloseTab(window, tabId);
   }
   private closeCurrentTabFromMenu(windowId: number) {
-    const window = this.windows.get(windowId || this.lastFocusedwindowId);
+    const window = this.target(windowId);
     const tabId = window.getLatestFocusedTabId();
 
     if (tabId) {
@@ -217,12 +209,12 @@ export default class WindowManager {
     window.toggleFullScreen();
   }
   private toggleCurrentWindowFullscreenFromMenu(windowId: number) {
-    const window = this.windows.get(windowId || this.lastFocusedwindowId);
+    const window = this.target(windowId);
 
     window.toggleFullScreen();
   }
   private reopenClosedTabFromMenu(windowId: number) {
-    const window = this.windows.get(windowId || this.lastFocusedwindowId);
+    const window = this.target(windowId);
 
     window.restoreTabs(this.closedTabsForMenu);
   }
@@ -244,7 +236,7 @@ export default class WindowManager {
   }
 
   private chromeGpu(windowId: number) {
-    const window = this.windows.get(windowId || this.lastFocusedwindowId);
+    const window = this.target(windowId);
 
     window.addTab(CHROME_GPU, CHROME_GPU);
   }
@@ -255,19 +247,12 @@ export default class WindowManager {
     window.openUrl(uri);
   }
   private openFileBrowser() {
-    const window = this.windows.get(this.lastFocusedwindowId);
-
-    window.setFocusToMainTab();
+    this.target().setFocusToMainTab();
   }
   private restoreClosedTab(windowId: number, title: string, uri: string) {
-    const window = this.windows.get(windowId || this.lastFocusedwindowId);
+    const window = this.target(windowId);
 
     window.addTab(uri, title);
-  }
-  private openDevTools(event: IpcMainEvent, mode: "right" | "bottom" | "undocked" | "detach") {
-    if (event.sender) {
-      event.sender.openDevTools({ mode });
-    }
   }
   private setUser(event: IpcMainEvent, userId: string) {
     const window = this.getWindowByWebContentsId(event.sender.id);
@@ -278,13 +263,6 @@ export default class WindowManager {
     const window = this.getWindowByWebContentsId(event.sender.id);
 
     window.setUserId(data.userId);
-  }
-  private startAppAuth(event: IpcMainEvent, data: { grantPath: string }) {
-    if (isAppAuthGrandLink(data.grantPath)) {
-      const url = `${HOMEPAGE}${data.grantPath}?desktop_protocol=figma`;
-
-      shell.openExternal(url);
-    }
   }
   private finishAppAuth(event: IpcMainEvent, data: { redirectURL: string }) {
     const url = `${HOMEPAGE}${data.redirectURL}`;
@@ -341,9 +319,7 @@ export default class WindowManager {
     }
   }
   private setFocusToMainTab(_: IpcMainEvent) {
-    const window = this.windows.get(this.lastFocusedwindowId);
-
-    window.setFocusToMainTab();
+    this.target().setFocusToMainTab();
   }
   private openTabMenuHandler(_: IpcMainEvent, tabId: number) {
     const window = this.windows.get(this.lastFocusedwindowId);
@@ -372,7 +348,7 @@ export default class WindowManager {
     tabId?: number,
     actionCheckedState: { [key: string]: boolean } = {},
   ) {
-    const window = this.windows.get(windowId || this.lastFocusedwindowId);
+    const window = this.target(windowId);
     let state: Menu.State = {
       recentClosedTabsMenuData: this.closedTabsForMenu,
       actionCheckedState,
@@ -401,81 +377,12 @@ export default class WindowManager {
     window.setMenu(this.menuManager.getMenu(state), stateKey);
   }
   private newProject(_: IpcMainEvent) {
-    const window = this.windows.get(this.lastFocusedwindowId);
-
-    window.newProject();
+    this.target().newProject();
   }
   private async createFile(_: IpcMainEvent, args: WebApi.CreateFile) {
     const window = this.windows.get(this.lastFocusedwindowId);
 
     return window.createFile(args);
-  }
-  private async isDevToolsOpened(event: IpcMainEvent) {
-    return event.sender.isDevToolsOpened();
-  }
-  private async themesIsDisabled(_event: IpcMainEvent) {
-    return storage.settings.app.disableThemes;
-  }
-  private async writeFiles(event: IpcMainInvokeEvent, args: WebApi.WriteFiles) {
-    const files = args.files;
-
-    if (!files.length) {
-      return;
-    }
-
-    let directoryPath = null;
-    const lastDir = storage.settings.app.lastExportDir || storage.settings.app.exportDir;
-
-    if (files.length === 1 && !files[0].name.includes(path.sep)) {
-      const originalFileName = files[0].name;
-      const savePath = await dialogs.showSaveDialog({
-        title: "Choose directory for export file",
-        defaultPath: `${lastDir}/${path.basename(originalFileName)}`,
-        showsTagField: false,
-      });
-
-      if (savePath) {
-        directoryPath = path.dirname(savePath);
-        files[0].name = path.basename(savePath);
-        if (path.extname(files[0].name) === "") {
-          files[0].name += path.extname(originalFileName);
-        }
-
-        storage.settings.app.lastExportDir = path.parse(savePath).dir;
-      }
-    } else {
-      const directories = await dialogs.showOpenDialog({
-        title: "Choose directory for export files",
-        properties: ["openDirectory", "createDirectory"],
-        buttonLabel: "Save",
-        defaultPath: lastDir,
-      });
-      if (!directories || directories.length !== 1) {
-        return;
-      }
-      directoryPath = directories[0];
-      storage.settings.app.lastExportDir = directoryPath;
-    }
-
-    if (!directoryPath) {
-      return;
-    }
-
-    for (const file of files) {
-      const outputPath = path.join(directoryPath, file.name);
-      await mkPath(path.dirname(outputPath));
-
-      try {
-        await fs.promises.writeFile(outputPath, Buffer.from(file.buffer), { encoding: "binary" });
-      } catch (ex) {
-        await dialogs.showMessageBox({
-          type: "error",
-          title: "Export Failed",
-          message: "Saving file failed",
-          detail: `"${file.name}" could not be saved. Remaining files will not be saved.`,
-        });
-      }
-    }
   }
   // The panel sends the id of the tab to close. Figma's own close() is sent
   // from inside the tab with its `suppressReopening` flag instead.
@@ -490,28 +397,15 @@ export default class WindowManager {
     this.handleCloseTab(this.windows.get(this.lastFocusedwindowId), tabId);
   }
   private closeCommunityTab(_: IpcMainEvent) {
-    const window = this.windows.get(this.lastFocusedwindowId);
-
-    window.closeCommunityTab();
+    this.target().closeCommunityTab();
   }
   private setFocusToCommunityTab(_: IpcMainEvent) {
-    const window = this.windows.get(this.lastFocusedwindowId);
-
-    window.setFocusToCommunityTab();
+    this.target().setFocusToCommunityTab();
   }
   private setTabFocus(_: IpcMainEvent, tabId: number) {
     const window = this.windows.get(this.lastFocusedwindowId);
 
     window.setTabFocus(tabId);
-  }
-  private async selectExportDirectory(_: IpcMainEvent) {
-    const directories = await dialogs.showOpenDialog({ properties: ["openDirectory"] });
-
-    if (!directories) {
-      return null;
-    }
-
-    return directories[0];
   }
   private updatePanelScale(event: IpcMainEvent, scale: number) {
     for (const [_, window] of this.windows) {
@@ -565,9 +459,7 @@ export default class WindowManager {
     window.handleUrl(path);
   }
   private handlePluginManageAction() {
-    const window = this.windows.get(this.lastFocusedwindowId);
-
-    window.handlePluginManageAction("manage");
+    this.target().handlePluginManageAction("manage");
   }
   private handlePluginMenuAction(windowId: number, pluginMenuAction: Menu.MenuAction) {
     const window = this.windows.get(windowId ?? this.lastFocusedwindowId);
@@ -575,17 +467,17 @@ export default class WindowManager {
     window.handlePluginMenuAction(pluginMenuAction);
   }
   private toggleSettingsDevTools(windowId: number) {
-    const window = this.windows.get(windowId || this.lastFocusedwindowId);
+    const window = this.target(windowId);
 
     window.toggleSettingsDevTools();
   }
   private toggleCurrentTabDevTools(windowId: number) {
-    const window = this.windows.get(windowId || this.lastFocusedwindowId);
+    const window = this.target(windowId);
 
     window.toggleCurrentTabDevTools();
   }
   private toggleCurrentWindowDevTools(windowId: number) {
-    const window = this.windows.get(windowId || this.lastFocusedwindowId);
+    const window = this.target(windowId);
 
     window.toggleDevTools();
   }
@@ -599,9 +491,7 @@ export default class WindowManager {
     this.needUpdateMenu(window.id, tabId);
   }
   private toggleThemeCreatorPreviewMask() {
-    const window = this.windows.get(this.lastFocusedwindowId);
-
-    window.toggleThemeCreatorPreviewMask();
+    this.target().toggleThemeCreatorPreviewMask();
   }
 
   // Sent by the tab itself, which may be in a window that isn't focused.
@@ -656,9 +546,7 @@ export default class WindowManager {
     );
   }
   private openSettingsView() {
-    const window = this.windows.get(this.lastFocusedwindowId);
-
-    window.openSettingsView();
+    this.target().openSettingsView();
   }
   private handleCallbackForTab(webContentsId: number, cbId: number, args: any) {
     // The tab may have closed since the observer was registered.
@@ -681,18 +569,14 @@ export default class WindowManager {
   }
 
   private registerEvents() {
-    ipcMain.handle("selectExportDirectory", this.selectExportDirectory);
+    registerExportIpc();
+    registerStatelessIpc();
     ipcMain.handle("updatePanelScale", this.updatePanelScale.bind(this));
     ipcMain.handle("updateFigmaUiScale", this.updateFigmaUiScale.bind(this));
     ipcMain.handle("createFile", this.createFile.bind(this));
-    ipcMain.handle("isDevToolsOpened", this.isDevToolsOpened.bind(this));
-    ipcMain.handle("themesIsDisabled", this.themesIsDisabled.bind(this));
-    ipcMain.handle("writeFiles", this.writeFiles.bind(this));
 
     ipcMain.on("setInitialOptions", this.setInitialOptions.bind(this));
     ipcMain.on("setUser", this.setUser.bind(this));
-    ipcMain.on("openDevTools", this.openDevTools.bind(this));
-    ipcMain.on("startAppAuth", this.startAppAuth.bind(this));
     ipcMain.on("finishAppAuth", this.finishAppAuth.bind(this));
     ipcMain.on("windowClose", this.handlerWindowClose.bind(this));
     ipcMain.on("setFocusToMainTab", this.setFocusToMainTab.bind(this));

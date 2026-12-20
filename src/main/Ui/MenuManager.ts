@@ -203,13 +203,7 @@ export default class MenuManager {
     this._menu.set(tabId, state);
   }
 
-  private item(
-    label: string,
-    id: string,
-    accelerator?: string,
-    enabled = true,
-    visible = true,
-  ) {
+  private item(label: string, id: string, accelerator?: string, enabled = true, visible = true) {
     const props: MenuItemConstructorOptions = {
       label,
       enabled,
