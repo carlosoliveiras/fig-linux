@@ -134,6 +134,15 @@ export default class Window {
     }
 
     setTimeout(() => {
+      if (storage.settings.app.lazyRestoreTabs !== false) {
+        // Every tab gets its header, only the one in front loads.
+        for (const tab of tabs) {
+          this.addTab(tab.url, tab.title, true);
+        }
+        this.setTabFocusByPath(this.state.lastActiveTabPath);
+        return;
+      }
+
       tabs.forEach((tab, i) => {
         setTimeout(() => {
           this.addTab(tab.url, tab.title);
@@ -286,11 +295,11 @@ export default class Window {
     };
   }
 
-  public addTab(url: string, title?: string) {
+  public addTab(url: string, title?: string, defer = false) {
     const parsedUrl = parseURL(url);
     parsedUrl.searchParams.set("fuid", this._userId);
 
-    const tab = this.tabManager.addTab(parsedUrl.toString(), title);
+    const tab = this.tabManager.addTab(parsedUrl.toString(), title, defer);
 
     this.window.webContents.send("didTabAdd", {
       id: tab.id,
@@ -552,6 +561,10 @@ export default class Window {
   public setTabFocus(tabId: number) {
     const bounds = this.calcBoundsForTabView();
     const tab = this.tabManager.getById(tabId);
+
+    if (tab instanceof Tab) {
+      tab.activate();
+    }
 
     this.showView(tab.view);
 

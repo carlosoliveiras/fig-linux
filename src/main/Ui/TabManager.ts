@@ -35,11 +35,11 @@ export default class TabManager {
   public setUserId(id: string) {
     this.mainTab.setUserId(id);
   }
-  public addTab(url = RECENT_FILES, title?: string): Tab {
+  public addTab(url = RECENT_FILES, title?: string, defer = false): Tab {
     const tab = new Tab(this.windowId);
 
     tab.title = title;
-    tab.loadUrl(url);
+    tab.loadUrl(url, defer);
     this.tabs.set(tab.id, tab);
 
     if (title === NEW_FILE_TAB_TITLE) {
@@ -110,10 +110,13 @@ export default class TabManager {
     this.tabs.forEach((t) => t.updateScale(scale));
   }
 
-
-
   public reloadTab(tabId: number) {
     const tab = this.getById(tabId);
+
+    if (tab instanceof Tab && tab.isPending) {
+      tab.activate();
+      return;
+    }
 
     tab.view.webContents.reload();
   }
@@ -224,7 +227,6 @@ export default class TabManager {
       this.tabs.set(needed[0], needed[1]);
     }
   }
-
 
   public isNewFileTab(tabId: number) {
     for (const [_, tab] of this.tabs) {
