@@ -1,6 +1,5 @@
 <script lang="ts">
   import { ipcRenderer, clipboard } from "electron";
-  import { onMount } from "svelte";
   import { CheckBox, InputText } from "Common/Input";
   import { Text, Label, Flex, FlexItem, Line } from "Common";
   import { SecondaryButton } from "Common/Buttons";
@@ -62,12 +61,10 @@
     return end === -1 ? text : text.slice(0, end + 1);
   }
 
-  onMount(async () => {
-    await Promise.all([
-      refreshStatus(),
-      ipcRenderer.invoke("getMcpTools").then((list: Types.McpToolList) => (tools = list)),
-    ]);
-  });
+  // Not onMount: the Rollup build resolves "svelte" to its server entry, where
+  // onMount does nothing, so the status and the tool list never loaded.
+  refreshStatus();
+  ipcRenderer.invoke("getMcpTools").then((list: Types.McpToolList) => (tools = list));
 
   let bodyHeight: number;
   $: if ($modalBounds) {
