@@ -111,7 +111,7 @@ export default class Tab {
     this.reloadCurrentTheme();
   }
   private onMainWindowWillNavigate(event: any, newUrl: string) {
-    const currentUrl = event.sender.getURL();
+    const currentUrl = this.view.webContents.getURL();
 
     if (isAppAuthRedeem(newUrl)) {
       return;
