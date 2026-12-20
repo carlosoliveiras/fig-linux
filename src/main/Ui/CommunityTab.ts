@@ -17,7 +17,6 @@ import {
   isValidFigjamLink,
 } from "Utils/Common";
 import { storage } from "Main/Storage";
-import { logger } from "Main/Logger";
 
 export default class CommunityTab {
   public userId: string;
@@ -94,7 +93,7 @@ export default class CommunityTab {
 
     shell.openExternal(url);
   }
-  private onDomReady(event: any) {
+  private onDomReady() {
     this.reloadCurrentTheme();
   }
   private windowOpenHandler(details: HandlerDetails) {

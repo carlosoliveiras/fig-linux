@@ -3,7 +3,6 @@ import { app, BrowserView, BrowserWindow, IpcMainEvent, Rectangle, Menu } from "
 import { storage } from "Main/Storage";
 import SettingsView from "./SettingsView";
 import TabManager from "./TabManager";
-import { logger } from "../Logger";
 
 import {
   HOMEPAGE,
@@ -383,7 +382,7 @@ export default class Window {
 
     this.window.webContents.send("setLoading", tabId, args.loading);
   }
-  public windowMinimize(event: IpcMainEvent) {
+  public windowMinimize(_event: IpcMainEvent) {
     this.window.minimize();
   }
   public windowMaimize(event: IpcMainEvent) {

@@ -107,7 +107,7 @@ export default class Tab {
     app.emit("reloadCurrentTheme");
   }
 
-  private onDomReady(event: any) {
+  private onDomReady() {
     this.reloadCurrentTheme();
   }
   private onMainWindowWillNavigate(event: any, newUrl: string) {

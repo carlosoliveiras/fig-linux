@@ -9,6 +9,11 @@ module.exports = {
   rules: {
     "@typescript-eslint/no-empty-function": ["off"],
     "@typescript-eslint/no-use-before-define": ["warn"],
+    // A leading underscore marks a value that is required but not used.
+    "@typescript-eslint/no-unused-vars": [
+      "warn",
+      { argsIgnorePattern: "^_", varsIgnorePattern: "^_", destructuredArrayIgnorePattern: "^_" },
+    ],
   },
   plugins: ["@typescript-eslint"],
 };

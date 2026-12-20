@@ -6,10 +6,7 @@ import {
   ipcMain,
   Event,
   IpcMainEvent,
-  IpcMainInvokeEvent,
   protocol,
-  ProtocolRequest,
-  ProtocolResponse,
 } from "electron";
 
 import * as Const from "Const";

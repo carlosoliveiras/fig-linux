@@ -28,7 +28,6 @@ import {
 } from "Utils/Common";
 import { storage } from "Main/Storage";
 import { logger } from "Main/Logger";
-import { electron } from 'process';
 
 export default class MainTab {
   private _userId: string;
@@ -117,7 +116,7 @@ export default class MainTab {
       event.preventDefault();
     }
   }
-  private onDomReady(event: any) {
+  private onDomReady() {
     this.reloadCurrentTheme();
   }
   private onMainWindowWillNavigate(event: Event<any>, url: string) {
@@ -132,12 +131,10 @@ export default class MainTab {
         return;
       }
 
-
       const from = parse(currentUrl);
       const to = parse(url);
 
       if (from.pathname === "/login") {
-
         event.preventDefault();
         return;
       }
@@ -174,7 +171,7 @@ export default class MainTab {
       return;
     }
     if (isFigmaBoardLink(url) || isFigmaDesignLink(url)) {
-      window.destroy()
+      window.destroy();
       app.emit("openUrlInNewTab", url);
       return;
     }
@@ -185,7 +182,12 @@ export default class MainTab {
   private windowOpenHandler(details: HandlerDetails) {
     const { url } = details;
 
-    if (isPrototypeUrl(url) || isValidProjectLink(url) || isFigmaBoardLink(url) || isFigmaDesignLink(url)) {
+    if (
+      isPrototypeUrl(url) ||
+      isValidProjectLink(url) ||
+      isFigmaBoardLink(url) ||
+      isFigmaDesignLink(url)
+    ) {
       app.emit("openUrlInNewTab", url);
       return { action: "deny" };
     } else {

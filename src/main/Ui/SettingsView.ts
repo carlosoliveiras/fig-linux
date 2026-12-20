@@ -1,7 +1,7 @@
 import { app, ipcMain, BrowserView, Rectangle, IpcMainEvent } from "electron";
 import { storage } from "Main/Storage";
 import { isDev } from "Utils/Common";
-import { settingsUrlProd, settingsUrlDev, toggleDetachedDevTools, Listeners } from "Utils/Main";
+import { settingsUrlProd, settingsUrlDev, Listeners } from "Utils/Main";
 import { dialogs } from "Main/Dialogs";
 
 export default class SettingsView {
