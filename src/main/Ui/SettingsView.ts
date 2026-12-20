@@ -130,6 +130,8 @@ export default class SettingsView {
   }
   private handleFrontReady() {
     this.loadSettings();
+    // The theme may have been announced before this view finished loading.
+    app.emit("reloadCurrentTheme");
   }
 
   public destroy() {
