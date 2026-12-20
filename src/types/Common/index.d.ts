@@ -49,6 +49,24 @@ declare namespace Types {
     tabs: SavedTab[];
   }
 
+  interface McpToolBrief {
+    name: string;
+    description: string;
+  }
+  interface McpToolList {
+    read: McpToolBrief[];
+    write: McpToolBrief[];
+    ai: McpToolBrief[];
+  }
+  interface McpSettings {
+    serverEnabled?: boolean;
+    serverPort?: number;
+    enableWriteTools?: boolean;
+    enableAiTools?: boolean;
+    requireAuth?: boolean;
+    authToken?: string;
+  }
+
   interface CommandSwitch {
     switch: string;
     value?: string;
@@ -57,6 +75,7 @@ declare namespace Types {
     clientId: string;
     userId: string;
     authedUserIDs: string[];
+    mcp?: McpSettings;
     app: {
       logLevel: number;
       lastTimeClearLogFile: number;

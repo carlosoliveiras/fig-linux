@@ -12,6 +12,7 @@ export const BASE_DEFAULT_SETTINGS: Types.SettingsInterface = {
   clientId: "",
   userId: "",
   authedUserIDs: [],
+  mcp: { serverEnabled: true, serverPort: 3845, enableWriteTools: false, enableAiTools: false, requireAuth: false },
   app: {
     logLevel: LogLevel.INFO,
     lastTimeClearLogFile: 0,

@@ -29,6 +29,10 @@ export class Storage {
     this.settings = {
       ...defaults,
       ...saved,
+      mcp: {
+        ...defaults.mcp,
+        ...saved.mcp,
+      },
       app: {
         ...defaults.app,
         ...saved.app,

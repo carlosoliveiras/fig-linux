@@ -83,10 +83,32 @@ DEV_PANEL_PORT=3330
 DEV_SETTINGS_PORT=3331
 ```
 
+## AI integration (MCP)
+
+fig-linux runs a local [Model Context Protocol](https://modelcontextprotocol.io) server on
+`127.0.0.1:3845`, so Claude Code, Cursor and other clients can read and edit the file you have open.
+No plugin is needed: the server talks to Figma's Plugin API inside the tab.
+
+```bash
+claude mcp add --transport http fig-linux http://127.0.0.1:3845/mcp
+```
+
+- Reading is on by default (`get_metadata`, `get_design_context`, `get_screenshot`, `get_variable_defs`, ...).
+- Writing (`use_figma`, `connect_frames`, `disconnect_frames`, ...) is off by default. Turn it on with
+  `"mcp": { "enableWriteTools": true }` in `~/.config/fig-linux/settings.json` and restart.
+- Prototype: `get_prototype_flows` lists the connections between frames, `connect_frames` and
+  `disconnect_frames` change them.
+- `"requireAuth": true` makes every request carry `Authorization: Bearer <authToken>`.
+- `"serverEnabled": false` turns the server off; `"serverPort"` changes the port.
+
+The Plugin API only exists in files you can **edit**. Version history decoding needs a newer Node
+than Electron 30 ships, so `get_version_tree` and `get_version_diff` do not work yet.
+
 ## Credits
 
 fig-linux is based on [figma-linux](https://github.com/Figma-Linux/figma-linux)
-by Chugunov Roman and contributors.
+by Chugunov Roman and contributors. The MCP server is adapted from
+[figma-linux-next](https://github.com/arximus88/figma-linux-next).
 
 ## License
 

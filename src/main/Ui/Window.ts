@@ -470,6 +470,16 @@ export default class Window {
       this.window.webContents.send("newFileBtnVisible", true);
     }
   }
+  /** The file tab the user focused last, for the MCP server. */
+  public getActiveTab(): Tab | null {
+    const id = this.tabManager.lastFocusedTab;
+    return (id && this.tabManager.getAll().get(id)) || null;
+  }
+  public openTabInFront(url: string): Tab {
+    const tab = this.addTab(url);
+    this.setTabFocus(tab.id);
+    return tab;
+  }
   public getLatestFocusedTabId() {
     return this.tabManager.lastFocusedTab;
   }
