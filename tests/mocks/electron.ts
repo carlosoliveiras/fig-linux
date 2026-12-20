@@ -17,3 +17,4 @@ export const ipcMain = Object.assign(new EventEmitter(), { handle: () => undefin
 export const net = { fetch: async () => new Response(null, { status: 500 }) };
 export const session = {};
 export const BrowserWindow = { fromBrowserView: () => null };
+export const ipcRenderer = Object.assign(new EventEmitter(), { invoke: async () => true });
