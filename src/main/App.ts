@@ -22,8 +22,17 @@ import ExtensionManager from "./ExtensionManager";
 import ThemeManager from "./Ui/ThemeManager";
 import WindowManager from "./Ui/WindowManager";
 import Session from "./Session";
+import { McpServer } from "./MCP";
+import type { FigmaViewProvider } from "./MCP";
+import { MCP_PORT } from "./MCP/config";
+import { fileKeysOfUrl, urlMatchesFileKey } from "./MCP/utils/fileKey";
+import { BackgroundWaker } from "./MCP/utils/backgroundWaker";
+import { withFrames } from "./MCP/utils/framePump";
+import { generateAuthToken } from "./MCP/utils/auth";
 
 export default class App {
+  private mcpServer = new McpServer(logger);
+
   constructor(
     private windowManager: WindowManager,
     private extensionManager: ExtensionManager,
@@ -39,6 +48,7 @@ export default class App {
     }
 
     this.applySwitches();
+    this.applyMcpAuth();
 
     if (!app.isDefaultProtocolClient(Const.PROTOCOL)) {
       app.setAsDefaultProtocolClient(Const.PROTOCOL);
@@ -58,6 +68,8 @@ export default class App {
         this.windowManager.openUrl(figmaUrl);
       }
     }, 1500);
+
+    this.startMcp();
 
     protocol.handle(Const.PROTOCOL, (req: GlobalRequest) => {
       logger.info("protocol.handle, req.url: ", req.url);
@@ -178,6 +190,8 @@ export default class App {
     this.windowManager.loadLoginPageAllWindows();
   }
   private onWindowAllClosed() {
+    // Its HTTP listener would keep the process alive after the last window.
+    this.mcpServer.stop();
     app.quit();
   }
   private relaunchApp() {
@@ -185,10 +199,88 @@ export default class App {
     app.quit();
   }
   private quitApp() {
+    this.mcpServer.stop();
     this.windowManager.saveState();
     storage.save();
 
     app.quit();
+  }
+
+  /** Pushes the saved auth mode into the server; creates the token when it is missing. */
+  private applyMcpAuth(): void {
+    const mcp = storage.settings.mcp;
+    const required = mcp.requireAuth === true;
+    if (required && !mcp.authToken) {
+      mcp.authToken = generateAuthToken();
+      storage.save();
+    }
+    this.mcpServer.setAuth(required, required ? mcp.authToken : "");
+  }
+
+  /**
+   * Gives the MCP server the Figma tabs: the one showing `fileKey` when given,
+   * otherwise the last focused window's active tab.
+   */
+  private startMcp(): void {
+    const fileTab = (fileKey: string) => {
+      const tab = this.windowManager.findFileTab(fileKey, urlMatchesFileKey);
+      if (!tab) {
+        throw new Error(
+          `File ${fileKey} is not open in fig-linux. Open it in the app, or omit fileKey to use the active tab.`,
+        );
+      }
+      return tab;
+    };
+    const activeTab = () => this.windowManager.getLastFocusedWindow()?.getActiveTab() ?? null;
+    // A tab that is not in front gets no animation frames, and Figma's exports
+    // wait for one: keep the tab awake while a tool runs in it.
+    const waker = new BackgroundWaker();
+    const run = (script: string, fileKey?: string) => {
+      const tab = fileKey ? fileTab(fileKey) : activeTab();
+      if (!tab) throw new Error("No Figma file tab is open");
+      const wc = tab.view.webContents;
+      return waker.during(wc, () => withFrames(wc, () => wc.executeJavaScript(script)));
+    };
+    const viewProvider: FigmaViewProvider = {
+      executeInBrowserView: (script, fileKey) => {
+        try {
+          return run(script, fileKey);
+        } catch (error) {
+          return Promise.reject(error);
+        }
+      },
+      getActiveTabView: (fileKey) => (fileKey ? fileTab(fileKey) : activeTab())?.view ?? null,
+      getActiveTabUrl: (fileKey) => (fileKey ? fileTab(fileKey) : activeTab())?.getUrl() ?? null,
+      // A new file has no key until Figma's editor has saved it once.
+      openNewFileTab: async (url: string) => {
+        const win = this.windowManager.getLastFocusedWindow();
+        if (!win) throw new Error("No Figma window open");
+        const tab = win.openTabInFront(url);
+        const wc = tab.view.webContents;
+        const deadline = Date.now() + 180_000;
+        const pageKeyScript =
+          "(function(){var k=window.figma&&window.figma.fileKey;return k?location.origin+'/design/'+k+'/':location.href;})()";
+        while (Date.now() < deadline) {
+          if (wc.isDestroyed()) throw new Error("The new file's tab was closed");
+          let current = tab.getUrl();
+          if (!fileKeysOfUrl(current).length && !wc.isLoading()) {
+            current = String(await wc.executeJavaScript(pageKeyScript).catch(() => current));
+          }
+          if (fileKeysOfUrl(current).length) return current;
+          await new Promise((r) => setTimeout(r, 1000));
+        }
+        throw new Error(
+          "Figma has not finished creating the file after 3 minutes. It is open in the active tab: wait for it to load, then call get_file_info without fileKey.",
+        );
+      },
+    };
+    this.mcpServer.setViewProvider(viewProvider);
+    const mcp = storage.settings.mcp;
+    this.mcpServer.setWriteToolsEnabled(mcp.enableWriteTools === true);
+    this.mcpServer.setAiToolsEnabled(mcp.enableAiTools === true);
+    if (mcp.serverEnabled !== false) {
+      void this.mcpServer.start(mcp.serverPort ?? MCP_PORT);
+    }
   }
 
   private registerEvents = (): void => {
@@ -197,7 +289,6 @@ export default class App {
     ipcMain.on("setWorkspaceName", this.setWorkspaceName.bind(this));
     ipcMain.on("setFigjamEnabled", this.setFigjamEnabled.bind(this));
     ipcMain.on("setClipboardData", this.setClipboardData.bind(this));
-
 
     app.on("ready", this.ready.bind(this));
     app.on("second-instance", this.secondInstance.bind(this));

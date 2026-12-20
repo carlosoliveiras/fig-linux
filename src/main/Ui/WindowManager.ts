@@ -11,6 +11,7 @@ import {
 } from "electron";
 
 import Window from "./Window";
+import Tab from "./Tab";
 import MenuManager from "./MenuManager";
 import { storage } from "Main/Storage";
 import { dialogs } from "Main/Dialogs";
@@ -40,6 +41,22 @@ export default class WindowManager {
     }
 
     return list;
+  }
+
+  public getLastFocusedWindow(): Window | undefined {
+    return this.windows.get(this.lastFocusedwindowId);
+  }
+  /** The open tab whose URL shows `fileKey`, in any window. */
+  public findFileTab(
+    fileKey: string,
+    matches: (url: string, key: string) => boolean,
+  ): Tab | undefined {
+    for (const win of this.windows.values()) {
+      for (const tab of win.tabs.values()) {
+        if (matches(tab.getUrl(), fileKey)) return tab;
+      }
+    }
+    return undefined;
   }
 
   public openUrl(url: string): void {
