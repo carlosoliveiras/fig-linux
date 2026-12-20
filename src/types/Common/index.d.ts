@@ -107,6 +107,7 @@ declare namespace Types {
       themeDropdownOpen: boolean;
       creatorsThemesDropdownOpen: boolean;
       useOldPreviewer: boolean;
+      lazyRestoreTabs?: boolean;
       dontShowTutorialCreator: boolean;
     };
     ui: {

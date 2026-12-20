@@ -38,6 +38,7 @@ export const BASE_DEFAULT_SETTINGS: Types.SettingsInterface = {
     themeDropdownOpen: true,
     creatorsThemesDropdownOpen: false,
     useOldPreviewer: false,
+    lazyRestoreTabs: true,
     dontShowTutorialCreator: false,
   },
   theme: {

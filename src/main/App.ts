@@ -259,6 +259,8 @@ export default class App {
           `File ${fileKey} is not open in fig-linux. Open it in the app, or omit fileKey to use the active tab.`,
         );
       }
+      // A restored tab nobody has visited yet is still blank.
+      tab.activate();
       return tab;
     };
     const activeTab = () => this.windowManager.getLastFocusedWindow()?.getActiveTab() ?? null;

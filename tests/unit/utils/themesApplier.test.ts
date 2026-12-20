@@ -68,7 +68,10 @@ describe("ThemesApplier.init", () => {
   it("styles the Figma rules the same way as before", async () => {
     const rules = SELECTORS.flatMap((selectorText, i) => {
       const plain = { selectorText, style: fakeStyle() };
-      const colored = { selectorText, style: Object.assign(fakeStyle(), { color: mapped, fill: "#123456" }) };
+      const colored = {
+        selectorText,
+        style: Object.assign(fakeStyle(), { color: mapped, fill: "#123456" }),
+      };
 
       return i % 2 ? [plain, colored] : [colored, plain];
     });
