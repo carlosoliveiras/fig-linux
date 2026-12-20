@@ -2,6 +2,118 @@ import * as E from "electron";
 import { DEFAULT_THEME, SELECTORS_TO_IGNORE, PROPS_WITH_COLOR, CHROME_GPU } from "Const";
 import { variablesColorsMap } from "Utils/Common";
 
+interface RuleContext {
+  /** CSS appended as one <style> element after the pass. */
+  extraRules: string[];
+  /** Keeps `rule` in the themed set and gives it the palette. */
+  applyToRule: (rule: CSSStyleRule) => void;
+}
+
+const ignoredSelector = (selector: string) => selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/** One test replaces a `selector.includes(...)` loop over every ignored selector. */
+const IGNORED_SELECTORS = new RegExp(SELECTORS_TO_IGNORE.map(ignoredSelector).join("|"));
+
+const COLOR_PROPS = [
+  "color",
+  "backgroundColor",
+  "fill",
+  "stroke",
+  "boxShadow",
+  "borderBottomColor",
+  "borderRightColor",
+  "borderTopColor",
+  "borderLeftColor",
+];
+const hasColorProperty = (style: CSSStyleDeclaration): boolean =>
+  COLOR_PROPS.some((prop) => style[prop as never] != "");
+
+const setStyle = (rule: CSSStyleRule, props: Record<string, string>) => {
+  for (const [key, value] of Object.entries(props)) {
+    rule.style[key as never] = value as never;
+  }
+};
+
+/**
+ * Fixes for Figma rules the generic color mapping misses. The order matters:
+ * several can match one selector and the later write wins.
+ */
+const RULE_FIXES: Array<[RegExp, (rule: CSSStyleRule, ctx: RuleContext) => void]> = [
+  [
+    /option_button--toggled|segmented_control--segmentSelected/,
+    (r) => setStyle(r, { "background-color": "var(--bg-panel-hover)" }),
+  ],
+  [/searchIcon/, (r) => setStyle(r, { fill: "var(--fg-toolbar)" })],
+  [/base_upgrade_section--content/, (r) => setStyle(r, { "background-color": "var(--borders)" })],
+  [
+    /tool_bar--toolBarRightSide|pages_panel--pageRowSelected/,
+    (r) => setStyle(r, { fill: "var(--text-active)", "background-color": "var(--bg-panel-hover)" }),
+  ],
+  [
+    /community_hub_link--communityArrow|new_file_creation_topbar--plusIcon|timer_view--plusIcon|delightful_toolbar--verticalButton/,
+    (r) => setStyle(r, { fill: "var(--text-active)" }),
+  ],
+  [
+    /new_file_creation_topbar--importIcon|close_button--closeX|new_file_creation_topbar--plusIcon|option_button--_optionButton|raw_components--_iconButton|object_row--layerIcon|segmented_control--icon/,
+    (r) => setStyle(r, { color: "var(--text-active)", fill: "var(--text-active)" }),
+  ],
+  [
+    /search--searchInput__OLD|type_panel--fontPickerTextStyle|public-DraftEditorPlaceholder-root|css_builder_color--colorTextSecondary/,
+    (r) => setStyle(r, { color: "var(--text)" }),
+  ],
+  [
+    /optionDisabled|formatted_expanding_textarea--placeholder|expanding_textarea--expandingTextarea--*::placeholder/,
+    (r, c) => c.extraRules.push(`${r.selectorText} { color: var(--text-disabled); }`),
+  ],
+  [/filename_view--pageTitle/, (r) => setStyle(r, { color: "var(--fg-header)" })],
+  [/starter_kit_ui--option/, (r) => setStyle(r, { color: "black" })],
+  [
+    /.navbar--workspaceSubtitle/,
+    (r, c) => c.extraRules.push(`${r.selectorText} { color: var(--fg-header); }`),
+  ],
+  [
+    /upgrade_section--icon/,
+    (_, c) =>
+      c.extraRules.push(`span[class*="upgrade_section--icon"] > svg > path { fill: var(--text); }`),
+  ],
+  [
+    /user_view--devTokenNew|community_hub_banner--bannerIcon|full_width_page--closeMenu/,
+    (r, c) => c.extraRules.push(`${r.selectorText} svg path { fill: var(--text) !important; }`),
+  ],
+  [/basic_form--textInput/, (r) => setStyle(r, { backgroundColor: "var(--bg-panel)" })],
+  [
+    /step_breadcrumb--stepTitle|account_switcher--dropdownButtonContent|time_display--timeDisplay|.ai_modal--input.+placeholder|colorTextTertiary|css_builder_backgroundColor--colorBgPressed/,
+    (r) => setStyle(r, { color: "var(--text-active)" }),
+  ],
+  [
+    /toolbar_view--shareButton|basic_form--primaryBtn/,
+    (r) => setStyle(r, { color: "var(--fg-toolbar-active)" }),
+  ],
+  [
+    /time_display--timeInput/,
+    (r, c) => c.extraRules.push(`input${r.selectorText} { color: var(--text-disabled) }`),
+  ],
+  [/.data-preferred-theme=.{3,20}\s?navbar--navbarContainer/, (r, c) => c.applyToRule(r)],
+  [
+    /dlt_submenu--chevronButtonIcon|dlt_hoverable_icon--chevron|delightful_toolbar--connectorIcon/,
+    (r, c) => c.extraRules.push(`${r.selectorText} > svg > path { fill: var(--text-active); }`),
+  ],
+  [
+    /file_browser_layout--fileBrowserPageViewContainer|browse_templates_modal/,
+    (r, c) => {
+      const sel = r.selectorText;
+
+      c.extraRules.push(
+        `${sel}::-webkit-scrollbar { width: 8px; height: 8px; background: transparent; }`,
+        `${sel}::-webkit-scrollbar-corner { display: none; }`,
+        `${sel}::-webkit-scrollbar-thumb { background: var(--color-scrollbar, rgba(179, 179, 179, 0.5)); border-radius: 10px; }`,
+      );
+    },
+  ],
+];
+
+const ANY_RULE_FIX = new RegExp(RULE_FIXES.map(([pattern]) => pattern.source).join("|"));
+
 export class ThemesApplier {
   private currentTheme: Themes.Theme;
   private targetElements: Set<HTMLElement | CSSStyleRule> = new Set();
@@ -48,17 +160,6 @@ export class ThemesApplier {
     });
 
     return coreStylesheet;
-  }
-  private isRuleIgnored(selector: string): boolean {
-    let isMatch = false;
-
-    SELECTORS_TO_IGNORE.forEach((query) => {
-      if (selector.includes(query)) {
-        isMatch = true;
-      }
-    });
-
-    return isMatch;
   }
 
   private setThemeVariables() {
@@ -200,139 +301,39 @@ export class ThemesApplier {
 
     this.setThemeVariables();
 
+    const ctx: RuleContext = {
+      extraRules: additionStyleRules,
+      applyToRule: (rule) => {
+        this.targetElements.add(rule);
+        this.applyPalette(this.currentTheme.palette, rule);
+      },
+    };
+
     for (const cssRule of figmaCoreStylesheet) {
-      if (cssRule.selectorText != undefined && this.isRuleIgnored(cssRule.selectorText) === false) {
-        if (
-          (cssRule.style != undefined && cssRule.style.color != "") ||
-          cssRule.style.backgroundColor != "" ||
-          cssRule.style.fill != "" ||
-          cssRule.style.stroke != "" ||
-          cssRule.style.boxShadow != "" ||
-          cssRule.style.borderBottomColor != "" ||
-          cssRule.style.borderRightColor != "" ||
-          cssRule.style.borderTopColor != "" ||
-          cssRule.style.borderLeftColor != ""
-        ) {
-          PROPS_WITH_COLOR.forEach((colorProp) => {
-            const colorValue = cssRule.style[colorProp];
+      const selector = cssRule.selectorText;
 
-            if (colorValue != "" && Object.hasOwn(variablesColorsMap, colorValue)) {
-              cssRule.style[colorProp] = `${variablesColorsMap[colorValue]}`;
-            }
-          });
-        }
+      if (selector == undefined || IGNORED_SELECTORS.test(selector)) {
+        continue;
+      }
 
-        if (
-          /option_button--toggled|segmented_control--segmentSelected/.test(cssRule.selectorText)
-        ) {
-          cssRule.style["background-color"] = `var(--bg-panel-hover)`;
-        }
+      if (hasColorProperty(cssRule.style)) {
+        for (const colorProp of PROPS_WITH_COLOR) {
+          const colorValue = cssRule.style[colorProp];
 
-        if (/searchIcon/.test(cssRule.selectorText)) {
-          cssRule.style["fill"] = `var(--fg-toolbar)`;
+          if (colorValue != "" && Object.hasOwn(variablesColorsMap, colorValue)) {
+            cssRule.style[colorProp] = `${variablesColorsMap[colorValue]}`;
+          }
         }
-        if (/base_upgrade_section--content/.test(cssRule.selectorText)) {
-          cssRule.style["background-color"] = `var(--borders)`;
-        }
-        if (/tool_bar--toolBarRightSide|pages_panel--pageRowSelected/.test(cssRule.selectorText)) {
-          cssRule.style["fill"] = `var(--text-active)`;
-          cssRule.style["background-color"] = `var(--bg-panel-hover)`;
-        }
-        if (
-          /community_hub_link--communityArrow|new_file_creation_topbar--plusIcon|timer_view--plusIcon|delightful_toolbar--verticalButton/.test(
-            cssRule.selectorText,
-          )
-        ) {
-          cssRule.style["fill"] = `var(--text-active)`;
-        }
-        if (
-          /new_file_creation_topbar--importIcon|close_button--closeX|new_file_creation_topbar--plusIcon|option_button--_optionButton|raw_components--_iconButton|object_row--layerIcon|segmented_control--icon/.test(
-            cssRule.selectorText,
-          )
-        ) {
-          cssRule.style["color"] = `var(--text-active)`;
-          cssRule.style["fill"] = `var(--text-active)`;
-        }
-        if (
-          /search--searchInput__OLD|type_panel--fontPickerTextStyle|public-DraftEditorPlaceholder-root|css_builder_color--colorTextSecondary/.test(
-            cssRule.selectorText,
-          )
-        ) {
-          cssRule.style["color"] = `var(--text)`;
-        }
-        if (
-          /optionDisabled|formatted_expanding_textarea--placeholder|expanding_textarea--expandingTextarea--*::placeholder/.test(
-            cssRule.selectorText,
-          )
-        ) {
-          additionStyleRules.push(`${cssRule.selectorText} { color: var(--text-disabled); }`);
-        }
-        if (/filename_view--pageTitle/.test(cssRule.selectorText)) {
-          cssRule.style["color"] = `var(--fg-header)`;
-        }
-        if (/starter_kit_ui--option/.test(cssRule.selectorText)) {
-          cssRule.style["color"] = `black`;
-        }
-        if (/.navbar--workspaceSubtitle/.test(cssRule.selectorText)) {
-          additionStyleRules.push(`${cssRule.selectorText} { color: var(--fg-header); }`);
-        }
-        if (/upgrade_section--icon/.test(cssRule.selectorText)) {
-          additionStyleRules.push(
-            `span[class*="upgrade_section--icon"] > svg > path { fill: var(--text); }`,
-          );
-        }
-        if (
-          /user_view--devTokenNew|community_hub_banner--bannerIcon|full_width_page--closeMenu/.test(
-            cssRule.selectorText,
-          )
-        ) {
-          additionStyleRules.push(
-            `${cssRule.selectorText} svg path { fill: var(--text) !important; }`,
-          );
-        }
-        if (/basic_form--textInput/.test(cssRule.selectorText)) {
-          cssRule.style["backgroundColor"] = `var(--bg-panel)`;
-        }
-        if (
-          /step_breadcrumb--stepTitle|account_switcher--dropdownButtonContent|time_display--timeDisplay|.ai_modal--input.+placeholder|colorTextTertiary|css_builder_backgroundColor--colorBgPressed/.test(
-            cssRule.selectorText,
-          )
-        ) {
-          cssRule.style["color"] = `var(--text-active)`;
-        }
-        if (/toolbar_view--shareButton|basic_form--primaryBtn/.test(cssRule.selectorText)) {
-          cssRule.style["color"] = `var(--fg-toolbar-active)`;
-        }
-        if (/time_display--timeInput/.test(cssRule.selectorText)) {
-          additionStyleRules.push(`input${cssRule.selectorText} { color: var(--text-disabled) }`);
-        }
-        if (/.data-preferred-theme=.{3,20}\s?navbar--navbarContainer/.test(cssRule.selectorText)) {
-          this.targetElements.add(cssRule);
-          this.applyPalette(this.currentTheme.palette, cssRule);
-        }
-        if (
-          /dlt_submenu--chevronButtonIcon|dlt_hoverable_icon--chevron|delightful_toolbar--connectorIcon/.test(
-            cssRule.selectorText,
-          )
-        ) {
-          additionStyleRules.push(
-            `${cssRule.selectorText} > svg > path { fill: var(--text-active); }`,
-          );
-        }
-        if (
-          /file_browser_layout--fileBrowserPageViewContainer|browse_templates_modal/.test(
-            cssRule.selectorText,
-          )
-        ) {
-          additionStyleRules.push(
-            `${cssRule.selectorText}::-webkit-scrollbar { width: 8px; height: 8px; background: transparent; }`,
-          );
-          additionStyleRules.push(
-            `${cssRule.selectorText}::-webkit-scrollbar-corner { display: none; }`,
-          );
-          additionStyleRules.push(
-            `${cssRule.selectorText}::-webkit-scrollbar-thumb { background: var(--color-scrollbar, rgba(179, 179, 179, 0.5)); border-radius: 10px; }`,
-          );
+      }
+
+      // Most rules match none of the fixes: one test tells.
+      if (!ANY_RULE_FIX.test(selector)) {
+        continue;
+      }
+
+      for (const [pattern, fix] of RULE_FIXES) {
+        if (pattern.test(selector)) {
+          fix(cssRule, ctx);
         }
       }
     }
