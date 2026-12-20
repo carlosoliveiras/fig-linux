@@ -55,13 +55,58 @@ describe("Storage", () => {
     errors.mockRestore();
   });
 
-  it("save() persists changes", async () => {
+  it("save() is deferred and flush() writes it", async () => {
     const storage = await loadStorage();
+    const read = () => JSON.parse(fs.readFileSync(path.join(dir, "settings.json"), "utf8"));
 
     storage.settings.app.panelHeight = 61;
     storage.save();
+    expect(read().app.panelHeight).not.toBe(61);
 
-    const file = JSON.parse(fs.readFileSync(path.join(dir, "settings.json"), "utf8"));
-    expect(file.app.panelHeight).toBe(61);
+    storage.flush();
+    expect(read().app.panelHeight).toBe(61);
+    expect(fs.existsSync(path.join(dir, "settings.json.tmp"))).toBe(false);
+  });
+
+  it("groups calls made close together into one deferred write", async () => {
+    vi.useFakeTimers();
+    try {
+      const storage = await loadStorage();
+      const read = () => JSON.parse(fs.readFileSync(path.join(dir, "settings.json"), "utf8"));
+
+      storage.settings.app.panelHeight = 70;
+      storage.save();
+      storage.settings.app.panelHeight = 71;
+      storage.save();
+      expect(read().app.panelHeight).not.toBe(71);
+
+      await vi.advanceTimersByTimeAsync(500);
+      expect(read().app.panelHeight).toBe(71);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("flush() with nothing pending leaves the file alone", async () => {
+    const storage = await loadStorage();
+    const file = path.join(dir, "settings.json");
+
+    fs.writeFileSync(file, '{"edited":"outside"}');
+    storage.flush();
+
+    expect(fs.readFileSync(file, "utf8")).toBe('{"edited":"outside"}');
+  });
+
+  it("writes on before-quit", async () => {
+    const storage = await loadStorage();
+    const { app } = await import("electron");
+
+    storage.settings.app.panelHeight = 80;
+    storage.save();
+    app.emit("before-quit");
+
+    expect(
+      JSON.parse(fs.readFileSync(path.join(dir, "settings.json"), "utf8")).app.panelHeight,
+    ).toBe(80);
   });
 });
