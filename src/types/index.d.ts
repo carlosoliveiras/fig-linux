@@ -51,6 +51,7 @@ declare namespace Electron {
     on(event: "relaunchApp", listener: () => void): this;
     on(event: "quitApp", listener: () => void): this;
     on(event: "reloadCurrentTheme", listener: () => void): this;
+    on(event: "mcpSettingsChanged", listener: () => void): this;
     on(event: "focusLastWindow", listener: () => void): this;
     on(
       event: "needUpdateMenu",
@@ -107,6 +108,7 @@ declare namespace Electron {
     emit(event: "relaunchApp"): void;
     emit(event: "quitApp"): void;
     emit(event: "reloadCurrentTheme"): void;
+    emit(event: "mcpSettingsChanged"): void;
     emit(event: "focusLastWindow"): void;
     emit(
       event: "needUpdateMenu",
@@ -296,6 +298,15 @@ declare namespace Electron {
       channel: "isDevToolsOpened",
       listener: (event: IpcMainInvokeEvent) => Promise<void> | any,
     ): void;
+    handle(channel: "getMcpStatus", listener: (event: IpcMainInvokeEvent) => Types.McpStatus): void;
+    handle(
+      channel: "getMcpTools",
+      listener: (event: IpcMainInvokeEvent) => Types.McpToolList,
+    ): void;
+    handle(
+      channel: "getMcpAuthToken" | "regenerateMcpAuthToken",
+      listener: (event: IpcMainInvokeEvent) => string,
+    ): void;
     handle(
       channel: "themesIsDisabled",
       listener: (event: IpcMainInvokeEvent) => Promise<void> | boolean,
@@ -451,6 +462,9 @@ declare namespace Electron {
     ): Promise<any>;
     invoke(channel: "createFile", data: WebApi.CreateFile): Promise<any>;
     invoke(channel: "themesIsDisabled"): Promise<boolean>;
+    invoke(channel: "getMcpStatus"): Promise<Types.McpStatus>;
+    invoke(channel: "getMcpTools"): Promise<Types.McpToolList>;
+    invoke(channel: "getMcpAuthToken" | "regenerateMcpAuthToken"): Promise<string>;
     invoke(channel: "isDevToolsOpened"): Promise<boolean>;
     invoke(channel: "writeFiles", data: WebApi.WriteFiles): Promise<void>;
     invoke(channel: "selectExportDirectory"): Promise<string | null>;

@@ -49,6 +49,10 @@ declare namespace Types {
     tabs: SavedTab[];
   }
 
+  interface McpStatus {
+    listening: boolean;
+    port: number;
+  }
   interface McpToolBrief {
     name: string;
     description: string;

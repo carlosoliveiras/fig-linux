@@ -23,6 +23,7 @@ import ThemeManager from "./Ui/ThemeManager";
 import WindowManager from "./Ui/WindowManager";
 import Session from "./Session";
 import { McpServer } from "./MCP";
+import { mcpToolList } from "./MCP/tools/definitions";
 import type { FigmaViewProvider } from "./MCP";
 import { MCP_PORT } from "./MCP/config";
 import { fileKeysOfUrl, urlMatchesFileKey } from "./MCP/utils/fileKey";
@@ -206,6 +207,35 @@ export default class App {
     app.quit();
   }
 
+  /** The token the settings page shows; created on first use. */
+  private ensureMcpAuthToken(): string {
+    const mcp = storage.settings.mcp;
+    if (!mcp.authToken) {
+      mcp.authToken = generateAuthToken();
+      storage.save();
+    }
+    return mcp.authToken;
+  }
+  /** A new token: clients set up with the old one get 401 from the next request. */
+  private regenerateMcpAuthToken(): string {
+    storage.settings.mcp.authToken = generateAuthToken();
+    storage.save();
+    this.applyMcpAuth();
+    return storage.settings.mcp.authToken;
+  }
+  /** Settings closed with a changed `mcp` block: apply it without restarting the app. */
+  private async applyMcpSettings(): Promise<void> {
+    const mcp = storage.settings.mcp;
+    this.mcpServer.setWriteToolsEnabled(mcp.enableWriteTools === true);
+    this.mcpServer.setAiToolsEnabled(mcp.enableAiTools === true);
+    this.applyMcpAuth();
+    if (mcp.serverEnabled === false) {
+      this.mcpServer.stop();
+    } else {
+      await this.mcpServer.restart(mcp.serverPort ?? MCP_PORT);
+    }
+  }
+
   /** Pushes the saved auth mode into the server; creates the token when it is missing. */
   private applyMcpAuth(): void {
     const mcp = storage.settings.mcp;
@@ -289,6 +319,11 @@ export default class App {
     ipcMain.on("setWorkspaceName", this.setWorkspaceName.bind(this));
     ipcMain.on("setFigjamEnabled", this.setFigjamEnabled.bind(this));
     ipcMain.on("setClipboardData", this.setClipboardData.bind(this));
+    ipcMain.handle("getMcpStatus", () => this.mcpServer.getStatus());
+    ipcMain.handle("getMcpTools", () => mcpToolList());
+    ipcMain.handle("getMcpAuthToken", () => this.ensureMcpAuthToken());
+    ipcMain.handle("regenerateMcpAuthToken", () => this.regenerateMcpAuthToken());
+    app.on("mcpSettingsChanged", () => void this.applyMcpSettings());
 
     app.on("ready", this.ready.bind(this));
     app.on("second-instance", this.secondInstance.bind(this));
