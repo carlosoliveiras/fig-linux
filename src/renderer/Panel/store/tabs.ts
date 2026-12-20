@@ -27,7 +27,7 @@ function createTabs() {
         ].sort((a, b) => (a.order > b.order ? 1 : -1)),
       ),
     deleteTab: (id: number) => update((tabs) => tabs.filter((t) => t.id !== id)),
-    clear: () => update((tabs) => (tabs = [])),
+    clear: () => set([]),
     updateTab: (tab: Types.TabFront) =>
       update((tabs) =>
         tabs

@@ -18,8 +18,9 @@ export const request = (options: ClientRequestConstructorOptions): Promise<Reque
       .end();
   });
 
-export async function fetchBuffer(url: string): Promise<Buffer> {
-  const response = await net.fetch(url);
+export async function fetchBuffer(url: string, timeoutMs = 20_000): Promise<Buffer> {
+  // Without a timeout a dead connection kept the caller waiting forever.
+  const response = await net.fetch(url, { signal: AbortSignal.timeout(timeoutMs) });
 
   if (!response.ok) {
     throw new Error(`GET ${url} failed: ${response.status} ${response.statusText}`);
