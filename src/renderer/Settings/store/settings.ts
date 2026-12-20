@@ -7,6 +7,14 @@ function createSettings() {
     set: (settings: Types.SettingsInterface) =>
       set({
         ...settings,
+        mcp: {
+          serverEnabled: true,
+          serverPort: 3845,
+          enableWriteTools: false,
+          enableAiTools: false,
+          requireAuth: false,
+          ...settings.mcp,
+        },
         app: {
           ...settings.app,
           themeDropdownOpen: settings.app.themeDropdownOpen ?? true,

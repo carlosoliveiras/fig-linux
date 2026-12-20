@@ -543,8 +543,17 @@ export default class WindowManager {
       app.emit("chromiumFlagsChanged", true);
     }
 
+    // The token is owned by the main process; the settings page never edits it.
+    const authToken = storage.settings.mcp?.authToken;
+    settings.mcp = { ...settings.mcp, authToken };
+    const mcpChanged = JSON.stringify(storage.settings.mcp) !== JSON.stringify(settings.mcp);
+
     storage.settings = settings;
     storage.save();
+
+    if (mcpChanged) {
+      app.emit("mcpSettingsChanged");
+    }
 
     // Panels read their settings (tab scale, new project button) from loadSettings.
     for (const [_, win] of this.windows) {
