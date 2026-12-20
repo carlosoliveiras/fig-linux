@@ -37,13 +37,41 @@ export default class ThemeManager {
   }
 
   public async loadThemes() {
-    if (!(await access(this.themesDirectory))) {
-      await mkPath(this.themesDirectory);
-    }
+    // Both folders must exist: readdir rejects on a missing one, which on a
+    // fresh install left the panel without any theme.
+    await Promise.all([mkPath(this.themesDirectory), mkPath(this.creatorThemeDirectory)]);
+
+    // Apply what is on disk right away. Waiting for the download below left the
+    // panel and Settings unstyled until it finished (or forever, offline).
+    await this.loadLocalThemes();
+
+    const hadCurrentTheme = this.hasCurrentTheme();
 
     this.repositorySync ??= this.trySyncThemesFromRepository();
     await this.repositorySync;
 
+    // Only the first call has something new to show after the download.
+    if (this.repositorySynced) {
+      this.repositorySynced = false;
+      await this.loadLocalThemes(hadCurrentTheme);
+    }
+  }
+
+  private repositorySynced = false;
+
+  private hasCurrentTheme(): boolean {
+    const id = storage.settings.theme.currentTheme;
+
+    return (
+      id === DEFAULT_THEME.id ||
+      storage.settings.app.disableThemes ||
+      this.themes.has(id) ||
+      this.creatorThemes.has(id)
+    );
+  }
+
+  /** Reads both theme folders and tells the windows. `keepCurrent`: do not re-emit the active theme. */
+  private async loadLocalThemes(keepCurrent = false) {
     await Promise.all([
       this.loadFromDirectory(this.themes),
       this.loadFromDirectory(this.creatorThemes, this.creatorThemeDirectory),
@@ -52,10 +80,15 @@ export default class ThemeManager {
     app.emit("syncThemesEnd", [...this.themes.values()]);
     app.emit("loadCreatorThemes", [...this.creatorThemes.values()]);
 
+    if (keepCurrent) {
+      return;
+    }
+
     const currentThemeId = storage.settings.theme.currentTheme;
     const disableThemes = storage.settings.app.disableThemes;
 
-    let currentTheme = this.themes.get(currentThemeId) || this.creatorThemes.get(currentThemeId);
+    let currentTheme =
+      this.themes.get(currentThemeId) || this.creatorThemes.get(currentThemeId) || DEFAULT_THEME;
 
     if (currentThemeId === DEFAULT_THEME.id || disableThemes) {
       currentTheme = DEFAULT_THEME;
@@ -122,6 +155,7 @@ export default class ThemeManager {
   private async trySyncThemesFromRepository() {
     try {
       await this.syncThemesFromRepository();
+      this.repositorySynced = true;
     } catch (error) {
       logger.error("Cannot sync themes from the repository: ", error);
     }
