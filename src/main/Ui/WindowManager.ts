@@ -1,12 +1,13 @@
-import { app, clipboard, ipcMain, IpcMainEvent, WebContents } from "electron";
+import { app, ipcMain, IpcMainEvent } from "electron";
 
 import Window from "./Window";
 import Tab from "./Tab";
 import MenuManager from "./MenuManager";
+import TabsController from "./TabsController";
 import { registerExportIpc } from "./ExportIpc";
 import { registerStatelessIpc } from "./StatelessIpc";
 import { storage } from "Main/Storage";
-import { CHROME_GPU, DEFAULT_WIN_OPTIONS, HOMEPAGE, NEW_FILE_TAB_TITLE, RECENT_FILES } from "Const";
+import { DEFAULT_WIN_OPTIONS, HOMEPAGE, RECENT_FILES } from "Const";
 import { normalizeUrl, isAppAuthRedeem, parseURL } from "Utils/Common";
 
 export default class WindowManager {
@@ -14,23 +15,20 @@ export default class WindowManager {
 
   private lastFocusedwindowId: number;
   private windows: Map<number, Window> = new Map();
-  private closedTabs: Map<string, Types.SavedTab> = new Map();
+  private tabs: TabsController;
 
   constructor() {
     this.menuManager = new MenuManager();
 
-    this.restoreData();
+    this.tabs = new TabsController({
+      target: (windowId) => this.target(windowId),
+      windowOf: (id) => this.getWindowByWebContentsId(id),
+    });
     this.registerEvents();
   }
 
   public get closedTabsForMenu() {
-    const list = [...this.closedTabs.values()].reverse();
-
-    if (list.length > 10) {
-      list.length = 10;
-    }
-
-    return list;
+    return this.tabs.closedTabsForMenu;
   }
 
   public getLastFocusedWindow(): Window | undefined {
@@ -99,16 +97,6 @@ export default class WindowManager {
     }
   }
 
-  public openUrlInNewTab(url: string) {
-    const window = this.windows.get(this.lastFocusedwindowId);
-
-    window.openUrl(url);
-  }
-  public openUrlFromCommunity(url: string) {
-    const window = this.windows.get(this.lastFocusedwindowId);
-
-    window.openUrlFromCommunity(url);
-  }
   public sendWindowBoundsToTabs(windowId: number) {
     for (const [id, window] of this.windows) {
       if (id === windowId) {
@@ -120,11 +108,6 @@ export default class WindowManager {
     for (const [_, window] of this.windows) {
       window.closeAllTab(null);
     }
-  }
-  public closeAllTab() {
-    const window = this.windows.get(this.lastFocusedwindowId);
-
-    window.closeAllTab(null);
   }
   public loadLoginPageAllWindows() {
     for (const [_, window] of this.windows) {
@@ -166,40 +149,6 @@ export default class WindowManager {
     }
   }
 
-  private restoreData() {
-    const recentlyClosedTabs = storage.settings.app.recentlyClosedTabs;
-
-    if (recentlyClosedTabs?.length > 0) {
-      for (const tabInfo of [...recentlyClosedTabs].reverse()) {
-        this.closedTabs.set(tabInfo.title, {
-          title: tabInfo.title,
-          url: tabInfo.url,
-        });
-      }
-    }
-  }
-
-  private newFile(_: WebContents) {
-    this.target().newProject();
-  }
-  private reloadTabFromMenu(tabId: number) {
-    const window = this.windows.get(this.lastFocusedwindowId);
-
-    window.reloadTab(tabId);
-  }
-  private closeTabFromMenu(windowId: number, tabId: number) {
-    const window = this.target(windowId);
-
-    this.handleCloseTab(window, tabId);
-  }
-  private closeCurrentTabFromMenu(windowId: number) {
-    const window = this.target(windowId);
-    const tabId = window.getLatestFocusedTabId();
-
-    if (tabId) {
-      this.handleCloseTab(window, tabId);
-    }
-  }
   private closeCurrentWindowFromMenu(windowId: number) {
     this.windowClose(windowId);
   }
@@ -212,47 +161,6 @@ export default class WindowManager {
     const window = this.target(windowId);
 
     window.toggleFullScreen();
-  }
-  private reopenClosedTabFromMenu(windowId: number) {
-    const window = this.target(windowId);
-
-    window.restoreTabs(this.closedTabsForMenu);
-  }
-  private handleCloseTab(window: Window, tabId: number) {
-    const tabInfo = window.getTabInfo(tabId);
-
-    if (tabInfo.title !== NEW_FILE_TAB_TITLE) {
-      this.closedTabs.delete(tabInfo.title);
-      this.closedTabs.set(tabInfo.title, {
-        title: tabInfo.title,
-        url: tabInfo.url,
-      });
-    }
-
-    storage.settings.app.recentlyClosedTabs = this.closedTabsForMenu;
-
-    window.closeTab(tabId);
-    window.tabWasClosed(tabId);
-  }
-
-  private chromeGpu(windowId: number) {
-    const window = this.target(windowId);
-
-    window.addTab(CHROME_GPU, CHROME_GPU);
-  }
-  private openFileUrlClipboard() {
-    const window = this.windows.get(this.lastFocusedwindowId);
-    const uri = clipboard.readText();
-
-    window.openUrl(uri);
-  }
-  private openFileBrowser() {
-    this.target().setFocusToMainTab();
-  }
-  private restoreClosedTab(windowId: number, title: string, uri: string) {
-    const window = this.target(windowId);
-
-    window.addTab(uri, title);
   }
   private setUser(event: IpcMainEvent, userId: string) {
     const window = this.getWindowByWebContentsId(event.sender.id);
@@ -318,9 +226,6 @@ export default class WindowManager {
       app.emit("quitApp");
     }
   }
-  private setFocusToMainTab(_: IpcMainEvent) {
-    this.target().setFocusToMainTab();
-  }
   private openTabMenuHandler(_: IpcMainEvent, tabId: number) {
     const window = this.windows.get(this.lastFocusedwindowId);
     const tabInfo = window.getTabInfo(tabId);
@@ -376,36 +281,10 @@ export default class WindowManager {
 
     window.setMenu(this.menuManager.getMenu(state), stateKey);
   }
-  private newProject(_: IpcMainEvent) {
-    this.target().newProject();
-  }
   private async createFile(_: IpcMainEvent, args: WebApi.CreateFile) {
     const window = this.windows.get(this.lastFocusedwindowId);
 
     return window.createFile(args);
-  }
-  // The panel sends the id of the tab to close. Figma's own close() is sent
-  // from inside the tab with its `suppressReopening` flag instead.
-  private closeTab(event: IpcMainEvent, tabId: number | boolean) {
-    if (typeof tabId !== "number") {
-      const window = this.getWindowByWebContentsId(event.sender.id);
-
-      window && this.handleCloseTab(window, event.sender.id);
-      return;
-    }
-
-    this.handleCloseTab(this.windows.get(this.lastFocusedwindowId), tabId);
-  }
-  private closeCommunityTab(_: IpcMainEvent) {
-    this.target().closeCommunityTab();
-  }
-  private setFocusToCommunityTab(_: IpcMainEvent) {
-    this.target().setFocusToCommunityTab();
-  }
-  private setTabFocus(_: IpcMainEvent, tabId: number) {
-    const window = this.windows.get(this.lastFocusedwindowId);
-
-    window.setTabFocus(tabId);
   }
   private updatePanelScale(event: IpcMainEvent, scale: number) {
     for (const [_, window] of this.windows) {
@@ -494,36 +373,6 @@ export default class WindowManager {
     this.target().toggleThemeCreatorPreviewMask();
   }
 
-  // Sent by the tab itself, which may be in a window that isn't focused.
-  private setIsInVoiceCall(event: IpcMainEvent, isInVoiceCall: boolean) {
-    this.getWindowByWebContentsId(event.sender.id)?.setIsInVoiceCall(
-      event.sender.id,
-      isInVoiceCall,
-    );
-  }
-  private setUsingMicrophone(event: IpcMainEvent, isUsingMicrophone: boolean) {
-    this.getWindowByWebContentsId(event.sender.id)?.setUsingMicrophone(
-      event.sender.id,
-      isUsingMicrophone,
-    );
-  }
-
-  private setTabTitle(event: IpcMainEvent, title: string) {
-    const window = this.getWindowByWebContentsId(event.sender.id);
-
-    window.setTabTitle(event, title);
-  }
-  private openFile(event: IpcMainEvent, ...args: string[]) {
-    const window = this.getWindowByWebContentsId(event.sender.id);
-
-    window.openFile(event, ...args);
-  }
-  private openCommunity(event: IpcMainEvent, args: WebApi.OpenCommunity) {
-    const window = this.getWindowByWebContentsId(event.sender.id);
-
-    window.openCommunity(args);
-  }
-
   private changeTheme(event: IpcMainEvent, theme: Themes.Theme) {
     for (const [_, window] of this.windows) {
       window.changeTheme(event, theme);
@@ -547,10 +396,6 @@ export default class WindowManager {
   }
   private openSettingsView() {
     this.target().openSettingsView();
-  }
-  private handleCallbackForTab(webContentsId: number, cbId: number, args: any) {
-    // The tab may have closed since the observer was registered.
-    this.getWindowByWebContentsId(webContentsId)?.handleCallbackForTab(webContentsId, cbId, args);
   }
   private windowMinimize(event: IpcMainEvent) {
     const window = this.getWindowByWebContentsId(event.sender.id);
@@ -579,25 +424,13 @@ export default class WindowManager {
     ipcMain.on("setUser", this.setUser.bind(this));
     ipcMain.on("finishAppAuth", this.finishAppAuth.bind(this));
     ipcMain.on("windowClose", this.handlerWindowClose.bind(this));
-    ipcMain.on("setFocusToMainTab", this.setFocusToMainTab.bind(this));
     ipcMain.on("openTabMenu", this.openTabMenuHandler.bind(this));
     ipcMain.on("openMainTabMenu", this.openMainTabMenuHandler.bind(this));
     ipcMain.on("openCommunityTabMenu", this.openCommunityTabMenuHandler.bind(this));
-    ipcMain.on("newProject", this.newProject.bind(this));
-    ipcMain.on("closeTab", this.closeTab.bind(this));
-    ipcMain.on("closeCommunityTab", this.closeCommunityTab.bind(this));
-    ipcMain.on("setFocusToCommunityTab", this.setFocusToCommunityTab.bind(this));
-    ipcMain.on("setTabFocus", this.setTabFocus.bind(this));
     ipcMain.on("closeSettingsView", this.closeSettingsView.bind(this));
     ipcMain.on("toggleThemeCreatorPreviewMask", this.toggleThemeCreatorPreviewMask.bind(this));
-    ipcMain.on("setUsingMicrophone", this.setUsingMicrophone.bind(this));
-    ipcMain.on("setIsInVoiceCall", this.setIsInVoiceCall.bind(this));
-    ipcMain.on("closeAllTab", this.closeAllTab.bind(this));
-    ipcMain.on("setTitle", this.setTabTitle.bind(this));
     ipcMain.on("openMainMenu", this.openMainMenuHandler.bind(this));
     ipcMain.on("changeTheme", this.changeTheme.bind(this));
-    ipcMain.on("openFile", this.openFile.bind(this));
-    ipcMain.on("openCommunity", this.openCommunity.bind(this));
     ipcMain.on("frontReady", this.handleFrontReady.bind(this));
     ipcMain.on("updateFullscreenMenuState", this.updateFullscreenMenuState.bind(this));
     ipcMain.on("windowMinimize", this.windowMinimize.bind(this));
@@ -606,27 +439,14 @@ export default class WindowManager {
     ipcMain.on("toggleCurrentWindowFullscreen", this.toggleCurrentWindowFullscreen.bind(this));
 
     // Events from main menu
-    app.on("newFile", this.newFile.bind(this));
     app.on("newWindow", this.newWindowFromMenu.bind(this));
-    app.on("reloadTab", this.reloadTabFromMenu.bind(this));
-    app.on("closeTab", this.closeTabFromMenu.bind(this));
-    app.on("closeCurrentTab", this.closeCurrentTabFromMenu.bind(this));
-    app.on("reopenClosedTab", this.reopenClosedTabFromMenu.bind(this));
     app.on("closeCurrentWindow", this.closeCurrentWindowFromMenu.bind(this));
     app.on("toggleWindowFullscreen", this.toggleCurrentWindowFullscreenFromMenu.bind(this));
-    app.on("closeCommunityTab", this.closeCommunityTab.bind(this));
-    app.on("closeAllTab", this.closeAllTab.bind(this));
-    app.on("chromeGpu", this.chromeGpu.bind(this));
-    app.on("openFileUrlClipboard", this.openFileUrlClipboard.bind(this));
-    app.on("openFileBrowser", this.openFileBrowser.bind(this));
-    app.on("restoreClosedTab", this.restoreClosedTab.bind(this));
     app.on("openSettingsView", this.openSettingsView.bind(this));
     // End events from main menu
 
     app.on("focusLastWindow", this.focusLastWindow.bind(this));
     app.on("requestBoundsForTabView", this.sendWindowBoundsToTabs.bind(this));
-    app.on("openUrlInNewTab", this.openUrlInNewTab.bind(this));
-    app.on("openUrlFromCommunity", this.openUrlFromCommunity.bind(this));
     app.on("windowFocus", this.windowFocus.bind(this));
     app.on("windowClosed", this.windowClosed.bind(this));
     app.on("handlePluginManageAction", this.handlePluginManageAction.bind(this));
@@ -635,6 +455,5 @@ export default class WindowManager {
     app.on("toggleSettingsDeveloperTools", this.toggleSettingsDevTools.bind(this));
     app.on("toggleCurrentTabDevTools", this.toggleCurrentTabDevTools.bind(this));
     app.on("needUpdateMenu", this.needUpdateMenu.bind(this));
-    app.on("handleCallbackForTab", this.handleCallbackForTab.bind(this));
   }
 }
