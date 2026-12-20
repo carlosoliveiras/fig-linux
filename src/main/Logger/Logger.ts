@@ -19,7 +19,7 @@ export class Logger {
     return currentDate.toLocaleString();
   };
 
-  public log = (msg: string) => {
+  public log = (_msg: string) => {
     const dateTime = this.getDateTime();
 
     console.log(`[${dateTime}]:[WARN] - Implement the 'log' method in child class.`);

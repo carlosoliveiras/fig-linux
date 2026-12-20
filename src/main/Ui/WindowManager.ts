@@ -64,7 +64,7 @@ export default class WindowManager {
     window.openUrl(url);
   }
 
-  public newWindowFromMenu(windowId: number) {
+  public newWindowFromMenu() {
     this.newWindow();
   }
   public newWindow(windowState: Types.WindowState = DEFAULT_WIN_OPTIONS) {
@@ -413,7 +413,7 @@ export default class WindowManager {
   private async isDevToolsOpened(event: IpcMainEvent) {
     return event.sender.isDevToolsOpened();
   }
-  private async themesIsDisabled(event: IpcMainEvent) {
+  private async themesIsDisabled(_event: IpcMainEvent) {
     return storage.settings.app.disableThemes;
   }
   private async writeFiles(event: IpcMainInvokeEvent, args: WebApi.WriteFiles) {
@@ -423,7 +423,6 @@ export default class WindowManager {
       return;
     }
 
-    let skipReplaceConfirmation = false;
     let directoryPath = null;
     const lastDir = storage.settings.app.lastExportDir || storage.settings.app.exportDir;
 
@@ -440,8 +439,6 @@ export default class WindowManager {
         files[0].name = path.basename(savePath);
         if (path.extname(files[0].name) === "") {
           files[0].name += path.extname(originalFileName);
-        } else {
-          skipReplaceConfirmation = true;
         }
 
         storage.settings.app.lastExportDir = path.parse(savePath).dir;
@@ -577,17 +574,17 @@ export default class WindowManager {
 
     window.handlePluginMenuAction(pluginMenuAction);
   }
-  private toggleSettingsDevTools(windowId: number, webContentId: number) {
+  private toggleSettingsDevTools(windowId: number) {
     const window = this.windows.get(windowId || this.lastFocusedwindowId);
 
     window.toggleSettingsDevTools();
   }
-  private toggleCurrentTabDevTools(windowId: number, webContentsId: number) {
+  private toggleCurrentTabDevTools(windowId: number) {
     const window = this.windows.get(windowId || this.lastFocusedwindowId);
 
     window.toggleCurrentTabDevTools();
   }
-  private toggleCurrentWindowDevTools(windowId: number, webContentId: number) {
+  private toggleCurrentWindowDevTools(windowId: number) {
     const window = this.windows.get(windowId || this.lastFocusedwindowId);
 
     window.toggleDevTools();
@@ -601,7 +598,7 @@ export default class WindowManager {
 
     this.needUpdateMenu(window.id, tabId);
   }
-  private toggleThemeCreatorPreviewMask(path: string) {
+  private toggleThemeCreatorPreviewMask() {
     const window = this.windows.get(this.lastFocusedwindowId);
 
     window.toggleThemeCreatorPreviewMask();

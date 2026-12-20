@@ -94,7 +94,7 @@ const initWebApi = (props: IntiApiOptions) => {
         channel.port1.postMessage({ cancelCallbackID: id });
       };
     },
-    promiseMessage: function (name, args, transferList) {
+    promiseMessage: function (name, args) {
       return new Promise((resolve, reject) => {
         const id = nextPromiseID++;
         pendingPromises.set(id, { resolve, reject });
@@ -212,7 +212,7 @@ const publicAPI: any = {
 
     return { data: granted };
   },
-  async setMediaEnabled(args: any) {
+  async setMediaEnabled() {
     return true;
   },
 
