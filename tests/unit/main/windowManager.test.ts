@@ -7,6 +7,7 @@ vi.mock("Main/Storage", () => ({
   storage: {
     settings: { app: { windowsState: {}, recentlyClosedTabs: [] }, mcp: {} },
     save: vi.fn(),
+    flush: vi.fn(),
   },
 }));
 vi.mock("Main/Dialogs", () => ({ dialogs: {} }));
@@ -33,9 +34,13 @@ vi.mock("../../../src/main/Ui/Window", () => ({
     }
     focus() {}
     setMenu() {}
+    getState() {
+      return { windowId: this.id, tabs: [{ title: "A", url: "u" }] };
+    }
   },
 }));
 
+import { storage } from "Main/Storage";
 import WindowManager from "../../../src/main/Ui/WindowManager";
 
 const channels = (emitter: any, method: string) =>
@@ -48,6 +53,8 @@ describe("WindowManager", () => {
   const appOn = vi.spyOn(app, "on");
 
   beforeEach(() => {
+    // Each manager registers on the shared stub; drop the ones of earlier tests.
+    app.removeAllListeners();
     windows.length = 0;
     ipcOn.mockClear();
     ipcHandle.mockClear();
@@ -92,5 +99,46 @@ describe("WindowManager", () => {
     send("changeTheme", { e: 1 }, { id: "t" });
 
     expect(windows.map((w) => w.calls.length)).toEqual([1, 1]);
+  });
+
+  describe("saving the window state", () => {
+    const state = () => (storage.settings.app as any).windowsState;
+
+    beforeEach(() => {
+      (storage.settings.app as any).windowsState = { old: { tabs: [] } };
+      vi.mocked(storage.flush).mockClear();
+    });
+
+    it("writes the open windows and flushes at once", () => {
+      manager.newWindow();
+      manager.saveState();
+
+      expect(Object.keys(state())).toEqual([String(windows[0].id)]);
+      expect(storage.flush).toHaveBeenCalled();
+    });
+
+    it("keeps the saved state when no window is left", () => {
+      manager.saveState();
+
+      expect(state()).toEqual({ old: { tabs: [] } });
+      expect(storage.flush).not.toHaveBeenCalled();
+    });
+
+    it("saves when the last window starts closing, before it is dropped", () => {
+      manager.newWindow();
+      app.emit("windowWillClose", windows[0].id);
+      app.emit("windowClosed", windows[0].id);
+      manager.saveState();
+
+      expect(Object.values(state())).toHaveLength(1);
+    });
+
+    it("does not save when another window is still open", () => {
+      manager.newWindow();
+      manager.newWindow();
+      app.emit("windowWillClose", windows[0].id);
+
+      expect(storage.flush).not.toHaveBeenCalled();
+    });
   });
 });

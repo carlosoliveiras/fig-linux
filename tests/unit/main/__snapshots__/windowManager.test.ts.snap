@@ -3,6 +3,7 @@
 exports[`WindowManager > registers the same IPC and app channels 1`] = `
 {
   "appOn": [
+    "before-quit",
     "chromeGpu",
     "closeAllTab",
     "closeCommunityTab",
@@ -31,6 +32,7 @@ exports[`WindowManager > registers the same IPC and app channels 1`] = `
     "toggleWindowFullscreen",
     "windowClosed",
     "windowFocus",
+    "windowWillClose",
   ],
   "ipcHandle": [
     "createFile",
